@@ -2,9 +2,8 @@ name: Update Schedule
 
 on:
   schedule:
-    # Запускается каждые 30 минут в будни (с 6:00 до 21:00 по времени Екатеринбурга)
     - cron: '*/30 1-16 * * 1-5'
-  workflow_dispatch: # Позволяет запустить вручную в любой момент
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -21,8 +20,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Устанавливаем библиотеки
-        run: pip install requests openpyxl
+      - name: Устанавливаем библиотеки и браузер
+        run: |
+          pip install openpyxl playwright
+          playwright install chromium --with-deps
 
       - name: Обновляем расписание
         run: python parser.py
