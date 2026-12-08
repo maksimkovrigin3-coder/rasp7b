@@ -1,13 +1,13 @@
-import glob
 import json
 import os
 import re
-import time
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+import requests
 from openpyxl import load_workbook
 
+PUBLIC_URL = "https://yandex.ru"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DOWNLOADS_DIR = os.path.expandvars(r"%USERPROFILE%\Downloads")
+TEMP_XLSX = os.path.join(BASE_DIR, "temp_schedule.xlsx")
 OUTPUT_JS = os.path.join(BASE_DIR, "schedule_data.js")
 
 WEEK_SCHEDULE = {
@@ -79,19 +79,21 @@ WEEK_SCHEDULE = {
 }
 
 
-def wait_for_downloaded_excel():
-    start_time = time.time()
-    print("Жду скачивания таблицы .xlsx из открытой вкладки браузера...")
+def download_from_yandex_disk():
+    api_url = "https://yandex.net"
+    resp = requests.get(api_url, params={"public_key": PUBLIC_URL}, timeout=30)
+    resp.raise_for_status()
+    download_href = resp.json()["href"]
 
-    while True:
-        files = glob.glob(os.path.join(DOWNLOADS_DIR, "*.xlsx"))
-        for f in files:
-            if os.path.basename(f).startswith("~$"):
-                continue
-            if os.path.getmtime(f) >= start_time - 5:
-                time.sleep(1.5)
-                return f
-        time.sleep(1)
+    file_resp = requests.get(download_href, timeout=30)
+    file_resp.raise_for_status()
+    with open(TEMP_XLSX, "wb") as f:
+        f.write(file_resp.content)
+    print("Файл успешно скачан через API Яндекс Диска!")
+
+
+def get_ekb_now():
+    return datetime.now(timezone(timedelta(hours=5)))
 
 
 def detect_day_key(sheet, header_row):
@@ -111,7 +113,7 @@ def detect_day_key(sheet, header_row):
                 for word, key in days_map.items():
                     if word in low:
                         return key
-    today = str(datetime.now().isoweekday())
+    today = str(get_ekb_now().isoweekday())
     return today if today in WEEK_SCHEDULE else "1"
 
 
@@ -138,8 +140,8 @@ def parse_lesson(raw_text, base_lesson=None):
     return {"subject": subj, "room": room, "is_replaced": is_rep}
 
 
-def update_schedule(xlsx_path):
-    wb = load_workbook(xlsx_path, data_only=True)
+def update_schedule():
+    wb = load_workbook(TEMP_XLSX, data_only=True)
     sheet = wb.active
 
     target_col = None
@@ -160,7 +162,6 @@ def update_schedule(xlsx_path):
     if not target_col:
         raise ValueError("Столбец 7б не найден в таблице!")
 
-    print(f"Нашёл 7Б на строке {header_row}, столбец {target_col}!")
     day_key = detect_day_key(sheet, header_row)
     base_lessons = WEEK_SCHEDULE[day_key]["lessons"]
     new_lessons = []
@@ -189,27 +190,18 @@ def update_schedule(xlsx_path):
         "window.LIVE_SCHEDULE = "
         + json.dumps(WEEK_SCHEDULE, ensure_ascii=False, indent=2)
         + ";\nwindow.LAST_UPDATED = '"
-        + datetime.now().strftime("%d.%m %H:%M")
+        + get_ekb_now().strftime("%d.%m %H:%M")
         + "';\n"
     )
 
     with open(OUTPUT_JS, "w", encoding="utf-8") as f:
         f.write(js_content)
 
-    try:
-        os.remove(xlsx_path)
-    except Exception:
-        pass
-
-    print(f"Готово! Расписание на {WEEK_SCHEDULE[day_key]['fullName']} обновлено ({len(new_lessons)} уроков).")
+    if os.path.exists(TEMP_XLSX):
+        os.remove(TEMP_XLSX)
+    print(f"Расписание на {WEEK_SCHEDULE[day_key]['fullName']} обновлено!")
 
 
 if __name__ == "__main__":
-    print("Слежу за папкой Загрузки. Скачай таблицу — и я сразу обновлю расписание!")
-    while True:
-        try:
-            downloaded_file = wait_for_downloaded_excel()
-            update_schedule(downloaded_file)
-        except Exception as e:
-            print("Ошибка:", e)
-        time.sleep(2)
+    download_from_yandex_disk()
+    update_schedule()
