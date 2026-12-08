@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Расписание 7Б</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --card: #181b22;
+    --active: #1e293b;
+    --accent: #3b82f6;
+    --green: #10b981;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); display: flex; justify-content: center; padding: 24px 16px; min-height: 100vh; }
+  .container { width: 100%; max-width: 480px; }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+  .header h1 { font-size: 24px; font-weight: 700; }
+  .badge { background: #1f2937; color: var(--muted); padding: 6px 12px; border-radius: 20px; font-size: 13px; }
+
+  .days-bar { display: flex; gap: 8px; margin-bottom: 18px; }
+  .day-btn {
+    flex: 1; background: var(--card); color: var(--muted); border: 1px solid #262a34;
+    padding: 10px 0; border-radius: 12px; font-size: 14px; font-weight: 600; cursor: pointer; transition: 0.2s;
+  }
+  .day-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  
+  .status-card {
+    background: linear-gradient(135deg, #1d4ed8, #1e3a8a);
+    border-radius: 18px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 10px 25px rgba(29, 78, 216, 0.25);
+  }
+  .status-label { font-size: 13px; text-transform: uppercase; letter-spacing: 0.05em; opacity: 0.85; margin-bottom: 6px; }
+  .status-main { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  .status-sub { font-size: 15px; opacity: 0.9; }
+
+  .lesson-list { display: flex; flex-direction: column; gap: 10px; }
+  .lesson {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px solid #262a34;
+    transition: 0.2s;
+  }
+  .lesson.current { border-color: var(--accent); background: var(--active); }
+  .lesson.past { opacity: 0.5; }
+  .lesson-left { display: flex; align-items: center; gap: 14px; }
+  .num {
+    width: 30px; height: 30px; border-radius: 8px; background: #262b36;
+    display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; flex-shrink: 0;
+  }
+  .lesson.current .num { background: var(--accent); color: #fff; }
+  .subject { font-size: 16px; font-weight: 600; }
+  .time { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .room {
+    background: #262b36; padding: 6px 10px; border-radius: 8px;
+    font-size: 14px; font-weight: 600; color: #e5e7eb; white-space: nowrap;
+  }
+  .replaced-tag {
+    display: inline-block; font-size: 11px; background: rgba(16, 185, 129, 0.15);
+    color: var(--green); padding: 2px 6px; border-radius: 6px; margin-left: 6px; vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>7Б класс</h1>
+    <div class="badge" id="clock">--:--</div>
+  </div>
+
+  <div class="days-bar" id="daysBar"></div>
+
+  <div class="status-card">
+    <div class="status-label" id="statusLabel">Загрузка...</div>
+    <div class="status-main" id="statusMain">—</div>
+    <div class="status-sub" id="statusSub">—</div>
+  </div>
+
+  <div class="lesson-list" id="lessonList"></div>
+</div>
+
+<script>
+const BELLS = [
+  { start: "08:30", end: "09:10" },
+  { start: "09:20", end: "10:00" },
+  { start: "10:15", end: "10:55" },
+  { start: "11:10", end: "11:50" },
+  { start: "12:05", end: "12:45" },
+  { start: "12:55", end: "13:35" },
+  { start: "13:45", end: "14:25" },
+  { start: "14:35", end: "15:15" }
+];
+
+const WEEK_SCHEDULE = {
+  1: {
+    name: "Пн",
+    fullName: "понедельник",
+    lessons: [
+      { number: 1, subject: "Разговоры о важном", room: "302", is_replaced: false },
+      { number: 2, subject: "Музыка", room: "311", is_replaced: true },
+      { number: 3, subject: "Иностранный язык", room: "115/401", is_replaced: false },
+      { number: 4, subject: "Труд", room: "107/114", is_replaced: false },
+      { number: 5, subject: "Труд", room: "107/114", is_replaced: false },
+      { number: 6, subject: "Алгебра", room: "204", is_replaced: false },
+      { number: 7, subject: "Русский язык", room: "302", is_replaced: false }
+    ]
+  },
+  2: {
+    name: "Вт",
+    fullName: "вторник",
+    lessons: [
+      { number: 1, subject: "Физика", room: "217", is_replaced: false },
+      { number: 2, subject: "Русский язык", room: "302", is_replaced: false },
+      { number: 3, subject: "Геометрия", room: "204", is_replaced: false },
+      { number: 4, subject: "Информатика", room: "207/308", is_replaced: false },
+      { number: 5, subject: "Черчение", room: "107", is_replaced: false },
+      { number: 6, subject: "Литература", room: "302", is_replaced: false },
+      { number: 7, subject: "Вероятность", room: "204", is_replaced: false }
+    ]
+  },
+  3: {
+    name: "Ср",
+    fullName: "среду",
+    lessons: [
+      { number: 1, subject: "Русский язык", room: "302", is_replaced: false },
+      { number: 2, subject: "Алгебра", room: "204", is_replaced: false },
+      { number: 3, subject: "Иностранный язык", room: "115/401", is_replaced: false },
+      { number: 4, subject: "Физическая культура", room: "СП 2", is_replaced: false },
+      { number: 5, subject: "География", room: "215", is_replaced: false },
+      { number: 6, subject: "История", room: "106", is_replaced: false },
+      { number: 7, subject: "Программирование", room: "207/308", is_replaced: false }
+    ]
+  },
+  4: {
+    name: "Чт",
+    fullName: "четверг",
+    lessons: [
+      { number: 1, subject: "Алгебра", room: "204", is_replaced: false },
+      { number: 2, subject: "Физическая культура", room: "СП 2", is_replaced: false },
+      { number: 3, subject: "Геометрия", room: "204", is_replaced: false },
+      { number: 4, subject: "ИЗО", room: "116", is_replaced: false },
+      { number: 5, subject: "Русский язык", room: "302", is_replaced: false },
+      { number: 6, subject: "История", room: "106", is_replaced: false },
+      { number: 7, subject: "Проф. минимум", room: "302", is_replaced: false },
+      { number: 8, subject: "Проф. минимум", room: "302", is_replaced: false }
+    ]
+  },
+  5: {
+    name: "Пт",
+    fullName: "пятницу",
+    lessons: [
+      { number: 1, subject: "Литература", room: "302", is_replaced: false },
+      { number: 2, subject: "Биология", room: "116", is_replaced: false },
+      { number: 3, subject: "Иностранный язык", room: "115/401", is_replaced: false },
+      { number: 4, subject: "История", room: "106", is_replaced: false },
+      { number: 5, subject: "Физика", room: "217", is_replaced: false },
+      { number: 6, subject: "География", room: "215", is_replaced: false }
+    ]
+  }
+};
+
+const todayNum = new Date().getDay();
+if (window.LIVE_SCHEDULE) { Object.assign(WEEK_SCHEDULE, window.LIVE_SCHEDULE); }
+let selectedDay = WEEK_SCHEDULE[todayNum] ? todayNum : 1;
+
+function formatRoom(room) {
+  const firstChar = room.trim().charAt(0);
+  return (firstChar >= "0" && firstChar <= "9") ? "каб. " + room : room;
+}
+
+function timeToMin(str) {
+  const [h, m] = str.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function renderDaysBar() {
+  const bar = document.getElementById("daysBar");
+  bar.innerHTML = "";
+  [1, 2, 3, 4, 5].forEach(key => {
+    const btn = document.createElement("button");
+    btn.className = "day-btn" + (selectedDay === key ? " active" : "");
+    btn.textContent = WEEK_SCHEDULE[key].name;
+    btn.onclick = () => {
+      selectedDay = key;
+      renderDaysBar();
+      render();
+    };
+    bar.appendChild(btn);
+  });
+}
+
+function render() {
+  const now = new Date();
+  const isToday = now.getDay() === selectedDay;
+  const curMin = now.getHours() * 60 + now.getMinutes();
+
+  document.getElementById("clock").textContent = now.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+
+  const dayData = WEEK_SCHEDULE[selectedDay];
+  const listEl = document.getElementById("lessonList");
+  listEl.innerHTML = "";
+
+  let statusLabel = isToday ? "Уроки закончились" : "Расписание на " + dayData.fullName;
+  let statusMain = isToday ? "Можно отдыхать" : dayData.lessons.length + " уроков";
+  let statusSub = isToday ? "Следующий учебный день — по расписанию" : "Первый урок в " + BELLS[0].start;
+  let activeIndex = -1;
+
+  dayData.lessons.forEach((les, idx) => {
+    const bell = BELLS[idx] || { start: "--:--", end: "--:--" };
+    const sMin = bell.start !== "--:--" ? timeToMin(bell.start) : -1;
+    const eMin = bell.end !== "--:--" ? timeToMin(bell.end) : -1;
+    const roomText = formatRoom(les.room);
+
+    let stateClass = "";
+    if (isToday && sMin !== -1) {
+      if (curMin >= sMin && curMin < eMin) {
+        stateClass = "current";
+        activeIndex = idx;
+        statusLabel = "Сейчас идёт " + les.number + "-й урок";
+        statusMain = les.subject + " (" + roomText + ")";
+        statusSub = "До конца урока: " + (eMin - curMin) + " мин.";
+      } else if (curMin >= eMin) {
+        stateClass = "past";
+      } else if (activeIndex === -1 && curMin < sMin) {
+        activeIndex = idx;
+        statusLabel = idx === 0 ? "До начала уроков" : "Сейчас перемена";
+        statusMain = "Далее: " + les.subject + " (" + roomText + ")";
+        statusSub = "Начало в " + bell.start + " (через " + (sMin - curMin) + " мин.)";
+      }
+    }
+
+       const div = document.createElement("div");
+    div.className = "lesson " + stateClass;
+    div.innerHTML =
+      '<div class="lesson-left">' +
+        '<div class="num">' + les.number + '</div>' +
+        '<div>' +
+          '<div class="subject">' + les.subject + (les.is_replaced ? '<span class="replaced-tag">замена</span>' : '') + '</div>' +
+          '<div class="time">' + bell.start + ' – ' + bell.end + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="room">' + roomText + '</div>';
+    listEl.appendChild(div);
+  });
+
+  document.getElementById("statusLabel").textContent = statusLabel;
+  document.getElementById("statusMain").textContent = statusMain;
+  document.getElementById("statusSub").textContent = statusSub;
+}
+
+renderDaysBar();
+render();
+setInterval(render, 15000);
+</script>
+<script src="schedule_data.js"></script>
+<script>
+  if (window.LIVE_SCHEDULE) {
+    Object.assign(WEEK_SCHEDULE, window.LIVE_SCHEDULE);
+    render();
+  }
+</script>
+</body>
+</html>
