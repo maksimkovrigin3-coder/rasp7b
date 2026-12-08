@@ -2,8 +2,8 @@ import json
 import os
 import re
 from datetime import datetime, timedelta, timezone
-import requests
 from openpyxl import load_workbook
+from playwright.sync_api import sync_playwright
 
 PUBLIC_URL = "https://yandex.ru"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -80,16 +80,29 @@ WEEK_SCHEDULE = {
 
 
 def download_from_yandex_disk():
-    api_url = "https://yandex.net"
-    resp = requests.get(api_url, params={"public_key": PUBLIC_URL}, timeout=30)
-    resp.raise_for_status()
-    download_href = resp.json()["href"]
+    print("Открываю публичную ссылку Яндекс Диска...")
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(
+            accept_downloads=True,
+            locale="ru-RU",
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        )
+        page = context.new_page()
+        page.goto(PUBLIC_URL, wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(4000)
+        print("Открыт URL:", page.url)
 
-    file_resp = requests.get(download_href, timeout=30)
-    file_resp.raise_for_status()
-    with open(TEMP_XLSX, "wb") as f:
-        f.write(file_resp.content)
-    print("Файл успешно скачан через API Яндекс Диска!")
+        btn = page.locator("button:has-text('Скачать'), [aria-label*='Скачать'], [title*='Скачать']").first
+        btn.wait_for(state="visible", timeout=30000)
+
+        with page.expect_download(timeout=30000) as download_info:
+            btn.click()
+
+        download = download_info.value
+        download.save_as(TEMP_XLSX)
+        browser.close()
+    print("Файл успешно скачан!")
 
 
 def get_ekb_now():
